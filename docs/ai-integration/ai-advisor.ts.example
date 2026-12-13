@@ -1,0 +1,54 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { NextResponse } from "next/server";
+
+export async function POST(req: Request) {
+  try {
+    const { messages, context } = await req.json() as {
+      messages: { role: "user" | "assistant"; content: string }[];
+      context: {
+        revenue: number;
+        totalCosts: number;
+        profit: number;
+        profitMargin: number | null;
+        period: string;
+        currency: string;
+      };
+    };
+
+    if (!process.env.ANTHROPIC_API_KEY) {
+      return NextResponse.json({ error: "ANTHROPIC_API_KEY not set" }, { status: 500 });
+    }
+
+    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+    const systemPrompt = `You are an expert AI CFO advisor embedded in a P&L dashboard. You give concise, actionable financial advice.
+
+Current business context:
+- Period: ${context.period}
+- Revenue: ${context.currency}${context.revenue.toLocaleString()}
+- Total Costs: ${context.currency}${context.totalCosts.toLocaleString()}
+- Profit: ${context.currency}${context.profit.toLocaleString()}
+- Profit Margin: ${context.profitMargin !== null ? context.profitMargin.toFixed(1) + "%" : "N/A"}
+
+Rules:
+- Be specific and include actual numbers from the context above
+- Keep responses to 2-4 sentences max unless a detailed breakdown is requested
+- Always end with one concrete next action the user can take today
+- Never give generic advice — reference the actual numbers
+- If asked about a "what-if" scenario, calculate the exact result`;
+
+    const response = await client.messages.create({
+      model: "claude-sonnet-4-6",
+      max_tokens: 512,
+      system: systemPrompt,
+      messages,
+    });
+
+    const text = response.content[0].type === "text" ? response.content[0].text : "";
+    return NextResponse.json({ reply: text });
+
+  } catch (error) {
+    console.error("AI Advisor error:", error);
+    return NextResponse.json({ error: String(error) }, { status: 500 });
+  }
+}

@@ -1,0 +1,42 @@
+name: Portfolio quality checks
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+permissions:
+  contents: read
+jobs:
+  test:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    env:
+      TZ: UTC
+      NEXT_PUBLIC_SUPABASE_URL: https://pnl-test.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: fictional-test-key-not-a-real-credential
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --include=dev
+      - name: TypeScript validation
+        run: npx tsc --noEmit
+      - name: Unit tests
+        run: npx vitest run utils/metrics.test.ts
+      - name: Production build
+        run: npm run build
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: npx playwright test --project=chromium
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

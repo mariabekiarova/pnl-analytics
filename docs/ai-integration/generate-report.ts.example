@@ -1,0 +1,41 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { NextResponse } from "next/server";
+
+export async function POST(req: Request) {
+  try {
+    const { financialData } = await req.json() as { financialData: unknown };
+
+    if (!process.env.ANTHROPIC_API_KEY) {
+      return NextResponse.json(
+        { error: "ANTHROPIC_API_KEY not set in .env.local" },
+        { status: 500 }
+      );
+    }
+
+    const client = new Anthropic({
+      apiKey: process.env.ANTHROPIC_API_KEY,
+    });
+
+    const message = await client.messages.create({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 1024,
+      system: `You are an expert financial analyst generating a professional business report. You receive P&L data and respond ONLY with valid JSON matching this exact schema — no markdown, no explanation, just the JSON object:\n{\n  "executiveSummary": "string (3-4 sentences)",\n  "highlights": ["string", "string", "string"],\n  "riskAssessment": "string (2-3 sentences)",\n  "recommendations": ["string", "string", "string"],\n  "outlook": "string (2 sentences)"\n}\nBe specific, include actual numbers. Write as a professional CFO report.`,
+      messages: [
+        {
+          role: "user",
+          content: `Analyze this business P&L data and respond with the requested JSON:\n\n${JSON.stringify(financialData, null, 2)}`,
+        },
+      ],
+    });
+
+    const text = message.content[0].type === "text" ? message.content[0].text : "";
+    return NextResponse.json({ result: text });
+
+  } catch (error) {
+    console.error("Report API error:", error);
+    return NextResponse.json(
+      { error: String(error) },
+      { status: 500 }
+    );
+  }
+}
